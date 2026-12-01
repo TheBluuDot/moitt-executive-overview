@@ -2,7 +2,7 @@ import { AlertTriangle, ArrowRight, CalendarClock, CircleAlert, Scale, Sparkles,
 import { cn } from "@/lib/utils"
 import {
   TODAY, decisionQueue, ds, directives, engagements, operations, overdueDays, parseDate, policy,
-  portfolio, scoreline, slippage, todayAgenda, weekAhead,
+  portfolio, scoreline, slippage, todayAgenda, weekAhead, milestoneStats,
 } from "@/data/analytics"
 import { Distribution, Micro, Meter, Panel, PanelHead, RiskBadge, Tag } from "@/components/kit"
 import { AgeRamp, CumulativeFiscal } from "@/components/charts"
@@ -25,7 +25,6 @@ export function BriefStrip() {
   const oldestDir = directives.oldest[0]
   const oldest = Math.max(...directives.overdue.map((d) => overdueDays(d.deadline)))
   const worst = slippage[0]
-  const milestoneTotal = 21
 
   const cells = [
     {
@@ -61,11 +60,11 @@ export function BriefStrip() {
       k: "Directives past deadline",
       value: directives.overdue.length,
       of: directives.total,
-      unit: "of 27",
+      unit: `of ${directives.total}`,
       note: `oldest ${oldest}d · ${clean(oldestDir?.assignedTo ?? "").replace("Test ", "")}`,
       color: "var(--risk-3)",
       icon: AlertTriangle,
-      ticks: Array.from({ length: 27 }, (_, i) => {
+      ticks: Array.from({ length: directives.total }, (_, i) => {
         if (i < directives.overdue.length) return "var(--risk-3)"
         if (i < directives.overdue.length + directives.completed.length) return "var(--positive)"
         return "var(--fin-release)"
@@ -74,12 +73,18 @@ export function BriefStrip() {
     {
       k: "Milestones past plan",
       value: slippage.length,
-      of: milestoneTotal,
-      unit: "of 21",
+      of: milestoneStats.total,
+      unit: `of ${milestoneStats.total}`,
       note: `worst ${worst?.late ?? 0}d · ${clean(worst?.org ?? "")}`,
       color: "var(--risk-4)",
       icon: CalendarClock,
-      ticks: Array.from({ length: milestoneTotal }, (_, i) => (i < slippage.length ? "var(--risk-4)" : "var(--positive)")),
+      ticks: Array.from({ length: milestoneStats.total }, (_, i) =>
+        i < slippage.length
+          ? "var(--risk-4)"
+          : i < slippage.length + milestoneStats.inProgress
+            ? "var(--fin-release)"
+            : "var(--positive)",
+      ),
     },
   ]
 
@@ -118,7 +123,7 @@ export function BriefStrip() {
             {c.note}
           </p>
           {/* Unit chart: one tick per record, coloured by state — the ratio, not a trend. */}
-          <div className="mt-1.5 flex items-center gap-[1.5px]" aria-hidden="true">
+          <div className="mt-1.5 flex items-center gap-[1.5px]" aria-hidden="true" title={`${c.value} of ${c.of}`}>
             {c.ticks.map((t, j) => (
               <span
                 key={j}
@@ -404,7 +409,9 @@ export function MoneyPanel() {
         <div className="mt-auto">
           <div className="flex items-center justify-between border-t border-[var(--line)] pt-1.5">
             <Micro>Cost overrun vs approved</Micro>
-            <span className="font-mono text-[9px] text-[var(--risk-3)]">{p.overruns.length} of {p.count}</span>
+            <span className="font-mono text-[9px] text-[var(--risk-3)]">
+              {p.overruns.length} of {p.count} · Rs {(p.overrunsTotal / 1e9).toFixed(1)}bn
+            </span>
           </div>
           <ul className="mt-1 divide-y divide-[var(--line)]">
             {p.overruns.map((o) => (
@@ -1042,7 +1049,13 @@ export function Scorecard() {
     { k: "Release rate", v: s.releaseRate, good: s.releaseRate > 70, fmt: `${s.releaseRate.toFixed(0)}%`, d: "of allocation" },
     { k: "Absorption", v: s.burnRate, good: s.burnRate > 80, fmt: `${s.burnRate.toFixed(0)}%`, d: "of releases" },
     { k: "Directives on schedule", v: s.dirsOnSchedule, good: s.dirsOnSchedule > 60, fmt: `${s.dirsOnSchedule.toFixed(0)}%`, d: `${directives.overdue.length} late, ${directives.completed.length} closed` },
-    { k: "Milestones delivered", v: (13 / 21) * 100, good: true, fmt: "13/21", d: `${slippage.length} slipped, 5 in flight` },
+    {
+      k: "Milestones delivered",
+      v: (milestoneStats.completed / milestoneStats.total) * 100,
+      good: milestoneStats.completed / milestoneStats.total > 0.5,
+      fmt: `${milestoneStats.completed}/${milestoneStats.total}`,
+      d: `${slippage.length} slipped, ${milestoneStats.inProgress} in flight`,
+    },
     { k: "Admin cases late", v: (operations.overdue.length / operations.open.length) * 100, good: false, fmt: `${operations.overdue.length}/${operations.open.length}`, d: "past target date" },
     { k: "Escalated projects", v: (portfolio.attention / portfolio.count) * 100, good: false, fmt: `${portfolio.attention}/${portfolio.count}`, d: "marked by delivery" },
   ]
@@ -1136,7 +1149,13 @@ export function PriorityTable() {
                 <tr key={p.id} className="group border-b border-[var(--line)] last:border-0 hover:bg-[var(--surface-2)]/60">
                   <td className="max-w-0 py-[5px] pr-1.5 pl-3">
                     <div className="flex items-center gap-1.5">
-                      <span className={cn("w-[8px] shrink-0 text-[9px]", p.priority ? "text-[var(--risk-1)]" : "text-transparent")}>★</span>
+                      <span
+                        className={cn("w-[8px] shrink-0 text-[9px]", p.priority ? "text-[var(--risk-2)]" : "text-transparent")}
+                        role={p.priority ? "img" : undefined}
+                        aria-label={p.priority ? "Priority project" : undefined}
+                      >
+                        ★
+                      </span>
                       <div className="min-w-0">
                         <div className="truncate font-medium text-[var(--ink)]" title={p.name}>{p.name}</div>
                         <div className="mt-[1px] flex items-center gap-1">

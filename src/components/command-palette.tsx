@@ -77,15 +77,28 @@ export function CommandPalette({ onJump }: { onJump: (anchor: string) => void })
     return scored.slice(0, 24).map((x) => x.h)
   }, [q])
 
-  const grouped = GROUP_ORDER.map((g) => ({ g, items: results.filter((r) => r.group === g) })).filter((x) => x.items.length)
+  /** Grouped rows plus a stable flat index, computed in one pass (no render mutation). */
+  const { grouped, indexOf } = useMemo(() => {
+    const groups = GROUP_ORDER.map((g) => ({ g, items: results.filter((r) => r.group === g) })).filter((x) => x.items.length)
+    const index = new Map<string, number>()
+    let n = 0
+    for (const group of groups) for (const item of group.items) index.set(item.id, n++)
+    return { grouped: groups, indexOf: index }
+  }, [results])
 
-  useEffect(() => setCursor(0), [q])
-  useEffect(() => {
-    if (!open) {
+  // Typing resets the keyboard cursor — an update caused by the event, not an effect.
+  const onQuery = (value: string) => {
+    setQ(value)
+    setCursor(0)
+  }
+
+  const onOpenChange = (next: boolean) => {
+    setOpen(next)
+    if (!next) {
       setQ("")
       setCursor(0)
     }
-  }, [open])
+  }
 
   const activate = (h: Hit) => {
     setOpen(false)
@@ -110,8 +123,6 @@ export function CommandPalette({ onJump }: { onJump: (anchor: string) => void })
     }
   }
 
-  let row = -1
-
   return (
     <>
       <button
@@ -126,7 +137,7 @@ export function CommandPalette({ onJump }: { onJump: (anchor: string) => void })
         </kbd>
       </button>
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogHeader className="sr-only">
           <DialogTitle>Search every record</DialogTitle>
           <DialogDescription>Projects, directives, engagements, legislation, operations and procurement.</DialogDescription>
@@ -137,7 +148,7 @@ export function CommandPalette({ onJump }: { onJump: (anchor: string) => void })
             <input
               autoFocus
               value={q}
-              onChange={(e) => setQ(e.target.value)}
+              onChange={(e) => onQuery(e.target.value)}
               onKeyDown={onKeyDown}
               placeholder="Cloud, spectrum, NITB, 5G, procurement…"
               className="w-full bg-transparent text-[13px] text-[var(--ink)] outline-none placeholder:text-[var(--ink-3)]"
@@ -160,8 +171,7 @@ export function CommandPalette({ onJump }: { onJump: (anchor: string) => void })
                     <div className="h-px flex-1 bg-[var(--line)]" />
                   </div>
                   {items.map((h) => {
-                    row += 1
-                    const idx = row
+                    const idx = indexOf.get(h.id) ?? 0
                     const active = idx === cursor
                     return (
                       <button

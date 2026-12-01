@@ -308,6 +308,14 @@ export const portfolio = (() => {
 })();
 
 /** Milestone-level slippage across the whole portfolio. */
+/** Milestone population — the denominator behind every "x of y" claim. */
+export const milestoneStats = (() => {
+  const all = Object.values(ds.milestones).flat();
+  const completed = all.filter((m) => m.status === "Completed").length;
+  const inProgress = all.filter((m) => m.status === "In Progress").length;
+  return { total: all.length, completed, inProgress, delayed: all.filter((m) => m.status === "Delayed").length };
+})();
+
 export const slippage = (() => {
   const out: { project: string; org: string; title: string; planned: string; status: string; late: number }[] = [];
   for (const p of ds.projects) {
