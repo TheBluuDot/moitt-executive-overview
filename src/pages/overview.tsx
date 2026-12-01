@@ -13,6 +13,7 @@ const shortDate = (s: string) => {
   const d = parseDate(s)
   return d ? d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" }) : s
 }
+const daysBetween = (a: Date, b: Date) => Math.round((a.getTime() - b.getTime()) / 86_400_000)
 const clean = (s: string) => s.replace(/^TEST\s*[—-]\s*/i, "").replace(/^TEST DATA\s*[—-]\s*/i, "")
 
 /* ============================ 1. BRIEF STRIP ============================ */
@@ -635,7 +636,7 @@ export function DirectivesPanel() {
 /* ============================ 8. POLICY PIPELINE ============================ */
 
 export function PolicyPanel() {
-  const rows = policy.rows
+  const rows = [...ds.policy].sort((a, b) => overdueDays(b.targetDate) - overdueDays(a.targetDate))
   const order = [
     "Drafting",
     "Stakeholder Consultation",
@@ -646,35 +647,39 @@ export function PolicyPanel() {
     "Implementation / Review",
   ]
   const short: Record<string, string> = {
-    "Stakeholder Consultation": "Consultation",
-    "Legal Vetting": "Legal vetting",
+    "Stakeholder Consultation": "Consult.",
+    "Legal Vetting": "Legal",
     "Inter-Ministerial Consultation": "Inter-min.",
     Approval: "Approval",
-    "Legislative / Notification": "Legislative",
-    "Implementation / Review": "Implement.",
+    "Legislative / Notification": "Legislate",
+    "Implementation / Review": "Implement",
   }
+  const forumCount = rows.reduce((m, r) => m.set(r.approvalForum, (m.get(r.approvalForum) ?? 0) + 1), new Map<string, number>())
+
   return (
     <Panel className="h-full">
       <PanelHead
         title="Legislative pipeline"
-        sub={`${rows.length} instruments · ${policy.overdue.length} past target`}
+        sub={`${rows.length} instruments · ${policy.overdue.length} past target · ${rows.filter((r) => r.type.includes("Bill") || r.type.includes("Amendment")).length} need Parliament`}
         right={
           <Tag color="policy" icon={<Scale className="size-2.5" />}>
-            {rows.filter((r) => r.type.includes("Bill") || r.type.includes("Amendment")).length} to pass
+            {rows.filter((r) => r.priority === "High").length} high
           </Tag>
         }
       />
-      <div className="flex flex-1 flex-col justify-around gap-[2px] p-2.5">
+
+      {/* Swimlane: stage on the left, instruments positioned by stage. */}
+      <div className="flex flex-col gap-px border-b border-[var(--line)] p-2.5">
         {order.map((stage) => {
           const items = rows.filter((r) => r.stage === stage)
           return (
-            <div key={stage} className="flex items-start gap-2">
-              <span className="w-[64px] shrink-0 pt-[2px] text-right text-[8.5px] leading-tight text-[var(--ink-3)]">
+            <div key={stage} className="flex items-center gap-1.5">
+              <span className="w-[52px] shrink-0 text-right text-[8.5px] leading-none text-[var(--ink-3)]">
                 {short[stage] ?? stage}
               </span>
-              <div className="flex min-h-[15px] flex-1 flex-wrap gap-1">
+              <div className="flex min-h-[13px] flex-1 items-center gap-[3px]">
                 {items.length === 0 ? (
-                  <span className="mt-[5px] h-px flex-1 bg-[var(--line)]" />
+                  <span className="h-px w-full bg-[var(--line)]" />
                 ) : (
                   items.map((it) => {
                     const late = overdueDays(it.targetDate)
@@ -682,16 +687,15 @@ export function PolicyPanel() {
                       <span
                         key={it.id}
                         className={cn(
-                          "inline-flex max-w-full items-center gap-1 rounded-[3px] border px-1.5 py-[1px] text-[9px] leading-tight",
+                          "flex min-w-0 flex-1 items-center gap-1 rounded-[2px] border px-1 py-[1px] text-[8.5px] leading-[13px]",
                           late > 0
-                            ? "border-[var(--risk-3)]/40 bg-[var(--risk-3)]/8 text-[var(--ink)]"
+                            ? "border-[var(--risk-3)]/45 bg-[var(--risk-3)]/10 text-[var(--ink)]"
                             : "border-[var(--line)] bg-[var(--surface-2)] text-[var(--ink-2)]",
                         )}
-                        title={`${it.title} — ${it.nextAction} · target ${shortDate(it.targetDate)} · ${it.approvalForum}`}
+                        title={`${it.title} — ${it.nextAction} · target ${shortDate(it.targetDate)}`}
                       >
-                        {late > 0 ? <span className="font-mono text-[8px] font-bold text-[var(--risk-4)]">−{late}d</span> : null}
+                        {late > 0 ? <span className="shrink-0 font-mono text-[8px] font-bold text-[var(--risk-4)]">−{late}d</span> : null}
                         <span className="truncate">{it.title}</span>
-                        {it.priority === "High" ? <span className="text-[7px] text-[var(--risk-3)]">●</span> : null}
                       </span>
                     )
                   })
@@ -701,30 +705,82 @@ export function PolicyPanel() {
           )
         })}
       </div>
-      <div className="border-t border-[var(--line)] px-2.5 py-1.5">
-        <div className="flex items-center justify-between">
-          <Micro>Next action &amp; forum</Micro>
-          <span className="font-mono text-[8.5px] text-[var(--ink-3)]">
-            {rows.filter((r) => r.priority === "High").length} high · {policy.delayed.length} delayed
-          </span>
+
+      {/* Register: one row per instrument, worst first. This is the decision surface. */}
+      <div className="flex flex-1 flex-col px-2.5 pt-1.5">
+        <div className="flex items-center justify-between border-b border-[var(--line)] pb-1">
+          <Micro>Instrument register · next action</Micro>
+          <span className="font-mono text-[8px] text-[var(--ink-3)]">days late · owner</span>
         </div>
-        <ul className="mt-1 divide-y divide-[var(--line)]">
-          {rows
-            .filter((r) => overdueDays(r.targetDate) > 0)
-            .sort((a, b) => overdueDays(b.targetDate) - overdueDays(a.targetDate))
-            .slice(0, 3)
-            .map((r) => (
-              <li key={r.id} className="flex items-center gap-1.5 py-[3px]">
-                <span className="w-[22px] shrink-0 font-mono text-[8.5px] font-semibold text-[var(--risk-4)] tabular-nums">
-                  {overdueDays(r.targetDate)}d
+        <ul className="divide-y divide-[var(--line)]">
+          {rows.map((r) => {
+            const late = overdueDays(r.targetDate)
+            return (
+              <li key={r.id} className="flex items-start gap-1.5 py-[3px]">
+                <span
+                  className="w-[24px] shrink-0 pt-[1px] text-right font-mono text-[9px] font-semibold tabular-nums"
+                  style={{ color: late > 0 ? "var(--risk-4)" : "var(--ink-3)" }}
+                >
+                  {late > 0 ? `−${late}` : "—"}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-[9px] text-[var(--ink-2)]" title={`${r.nextAction} — ${r.owner}`}>
-                  {r.nextAction}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline gap-1">
+                    <span className="truncate text-[9.5px] leading-tight font-medium text-[var(--ink)]" title={r.title}>{r.title}</span>
+                    {r.priority === "High" ? <span className="shrink-0 text-[6px] text-[var(--risk-3)]">●</span> : null}
+                  </div>
+                  <div className="truncate text-[8.5px] leading-tight text-[var(--ink-3)]" title={r.nextAction}>{r.nextAction}</div>
+                </div>
+                <span className="w-[66px] shrink-0 truncate pt-[1px] text-right text-[8px] leading-tight text-[var(--ink-3)]" title={`${r.owner} · ${r.approvalForum}`}>
+                  {r.owner}
                 </span>
-                <span className="shrink-0 truncate text-[8px] text-[var(--ink-3)]">{r.approvalForum}</span>
               </li>
-            ))}
+            )
+          })}
         </ul>
+
+        <div className="mt-2 border-t border-[var(--line)] pt-1.5">
+          <div className="flex items-center justify-between">
+            <Micro>Target dates · next first</Micro>
+            <span className="font-mono text-[8px] text-[var(--ink-3)]">parliamentary clock</span>
+          </div>
+          <div className="relative mt-1.5 h-[3px] w-full rounded-full bg-[var(--surface-3)]">
+            {rows.map((r) => {
+              const d = parseDate(r.targetDate)
+              if (!d) return null
+              const span = 240 // days from −150 to +90
+              const pos = ((daysBetween(d, TODAY) + 150) / span) * 100
+              if (pos < 0 || pos > 100) return null
+              const late = overdueDays(r.targetDate)
+              return (
+                <span
+                  key={r.id}
+                  className="absolute top-1/2 size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--surface)]"
+                  style={{ left: `${pos}%`, background: late > 0 ? "var(--risk-3)" : "var(--positive)" }}
+                  title={`${r.title} · target ${shortDate(r.targetDate)}`}
+                />
+              )
+            })}
+            <span className="absolute top-1/2 left-[62.5%] h-[9px] w-px -translate-x-1/2 -translate-y-1/2 bg-[var(--ink)]" title="today" />
+          </div>
+          <div className="mt-1 flex justify-between font-mono text-[8px] text-[var(--ink-3)]">
+            <span>Aug 26</span>
+            <span>Dec 26</span>
+            <span>Apr 27</span>
+          </div>
+        </div>
+
+        <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-[var(--line)] pt-1.5">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[8px] text-[var(--ink-3)]">
+            {[...forumCount].map(([f, n]) => (
+              <span key={f} className="flex items-center gap-0.5">
+                <span className="size-[4px] rounded-[1px] bg-[var(--policy)]" />
+                {f.replace("Inter-Ministerial Committee", "Inter-Min.").replace("Cabinet Committee", "Cab. Cttee")}
+                <span className="font-mono text-[var(--ink-2)]">{n}</span>
+              </span>
+            ))}
+          </span>
+          <span className="shrink-0 font-mono text-[8.5px] text-[var(--risk-3)]">{rows.filter((r) => r.status === "Delayed").length} delayed</span>
+        </div>
       </div>
     </Panel>
   )
@@ -850,28 +906,6 @@ export function ExternalPanel() {
             </li>
           ))}
         </ul>
-        <div className="mt-2 flex items-center justify-between border-t border-[var(--line)] pt-1.5">
-          <Micro>Overdue follow-ups</Micro>
-          <span className="font-mono text-[9px] text-[var(--ink-3)]">owner · next step</span>
-        </div>
-        <ul className="mt-1 divide-y divide-[var(--line)]">
-          {[...engagements.rows]
-            .filter((e) => overdueDays(e.nextFollowUp) > 0)
-            .sort((a, b) => overdueDays(b.nextFollowUp) - overdueDays(a.nextFollowUp))
-            .slice(0, 3)
-            .map((e) => (
-              <li key={e.id} className="flex items-center gap-1.5 py-[3px]">
-                <span className="w-[22px] shrink-0 font-mono text-[8.5px] font-semibold text-[var(--risk-3)] tabular-nums">
-                  {overdueDays(e.nextFollowUp)}d
-                </span>
-                <span className="min-w-0 flex-1 truncate text-[9px] text-[var(--ink-2)]" title={e.nextStep}>
-                  {clean(e.nextStep)}
-                </span>
-                <span className="shrink-0 truncate text-[8px] text-[var(--ink-3)]">{clean(e.assignedTo)}</span>
-              </li>
-            ))}
-        </ul>
-
         <div className="mt-2 flex items-center justify-between border-t border-[var(--line)] pt-1.5">
           <Micro>By sector</Micro>
           <span className="font-mono text-[9px] text-[var(--ink-3)]">14 leads</span>
@@ -1022,8 +1056,8 @@ export function Scorecard() {
               <div className="truncate text-[10px] leading-tight text-[var(--ink-2)]">{r.k}</div>
               <div className="mt-[1px] truncate text-[8.5px] leading-tight text-[var(--ink-3)]">{r.d}</div>
             </div>
-            <div className="w-[46px] shrink-0">
-              <Meter value={r.v} max={100} tone={r.good ? "positive" : "risk"} height={3} />
+            <div className="w-[64px] shrink-0">
+              <Meter value={r.v} max={100} tone={r.good ? "positive" : "risk"} height={4} />
             </div>
             <span
               className="w-[32px] shrink-0 text-right font-mono text-[10.5px] font-semibold tabular-nums"
@@ -1124,10 +1158,10 @@ export function PriorityTable() {
                     <div className="flex items-center gap-1">
                       <span className="w-[24px] shrink-0 text-right font-mono text-[9.5px] font-medium text-[var(--fin-spend)] tabular-nums">{p.physicalProgress}%</span>
                       <div className="relative flex-1">
-                        <div className="h-[3px] overflow-hidden rounded-full bg-[var(--surface-3)]">
+                        <div className="h-[3px] overflow-hidden rounded-full bg-[var(--line-strong)]/45">
                           <div className="h-full rounded-full bg-[var(--fin-spend)]" style={{ width: `${p.physicalProgress}%` }} />
                         </div>
-                        <div className="mt-[2px] h-[3px] overflow-hidden rounded-full bg-[var(--surface-3)]">
+                        <div className="mt-[2px] h-[3px] overflow-hidden rounded-full bg-[var(--line-strong)]/45">
                           <div className="h-full rounded-full bg-[var(--decision)]" style={{ width: `${p.financialProgress}%` }} />
                         </div>
                       </div>
@@ -1226,6 +1260,8 @@ export function CorrespondencePanel() {
                 <span>{clean(p.owner)}</span>
                 <span className="text-[var(--line-strong)]">·</span>
                 <span>{p.status}</span>
+                <span className="text-[var(--line-strong)]">·</span>
+                <span className="truncate">due {shortDate(p.due)}</span>
               </div>
             </li>
           ))}
@@ -1236,7 +1272,7 @@ export function CorrespondencePanel() {
           <span className="font-mono text-[8.5px] text-[var(--ink-3)]">{replies.length} unread</span>
         </div>
         <ul className="flex-1 divide-y divide-[var(--line)]">
-          {replies.slice(0, 4).map((r) => {
+          {replies.slice(0, 3).map((r) => {
             const d = ds.directives.find((x) => x.id === r.directiveId)
             return (
               <li key={r.id} className="px-2.5 py-[5px]">
@@ -1249,6 +1285,9 @@ export function CorrespondencePanel() {
                   <span className="shrink-0 font-mono text-[8.5px] text-[var(--ink-3)]">{shortDate(r.displayTime)}</span>
                 </div>
                 <p className="mt-[1px] truncate pl-[10px] text-[8.5px] text-[var(--ink-3)]">{clean(r.sender)} · {clean(r.senderOrganization)}</p>
+                <p className="mt-[1px] line-clamp-2 pl-[10px] text-[8.5px] leading-snug text-[var(--ink-3)]/80" title={r.body}>
+                  {clean(r.body)}
+                </p>
               </li>
             )
           })}
@@ -1260,7 +1299,7 @@ export function CorrespondencePanel() {
           </span>
         </div>
         <ul className="mt-1 flex-1 divide-y divide-[var(--line)]">
-          {replies.slice(4, 6).map((r) => {
+          {replies.slice(3, 5).map((r) => {
             const d = ds.directives.find((x) => x.id === r.directiveId)
             return (
               <li key={r.id} className="flex items-center gap-1.5 px-2.5 py-[4px]">
