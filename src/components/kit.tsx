@@ -5,12 +5,7 @@ import { cn } from "@/lib/utils"
    exact control over label placement so nothing is wasted.
    ------------------------------------------------------------------ */
 
-export function Panel({
-  className,
-  children,
-  flush,
-  ...rest
-}: React.ComponentProps<"section"> & { flush?: boolean }) {
+export function Panel({ className, children, ...rest }: React.ComponentProps<"section">) {
   return (
     <section
       className={cn(
@@ -20,7 +15,6 @@ export function Panel({
       {...rest}
     >
       {children}
-      {flush ? null : null}
     </section>
   )
 }
@@ -64,53 +58,6 @@ export function Micro({ children, className }: { children: React.ReactNode; clas
     >
       {children}
     </span>
-  )
-}
-
-export function Stat({
-  label,
-  value,
-  sub,
-  tone = "neutral",
-  size = "md",
-  className,
-  icon,
-}: {
-  label: React.ReactNode
-  value: React.ReactNode
-  sub?: React.ReactNode
-  tone?: "neutral" | "risk" | "positive" | "finance" | "decision" | "external" | "policy"
-  size?: "sm" | "md" | "lg"
-  className?: string
-  icon?: React.ReactNode
-}) {
-  const toneClass = {
-    neutral: "text-[var(--ink)]",
-    risk: "text-[var(--risk-3)]",
-    positive: "text-[var(--positive)]",
-    finance: "text-[var(--fin-spend)]",
-    decision: "text-[var(--decision)]",
-    external: "text-[var(--external)]",
-    policy: "text-[var(--policy)]",
-  }[tone]
-
-  return (
-    <div className={cn("min-w-0", className)}>
-      <div className="flex items-center gap-1">
-        {icon ? <span className="text-[var(--ink-3)]">{icon}</span> : null}
-        <Micro>{label}</Micro>
-      </div>
-      <div
-        className={cn(
-          "mt-1.5 font-mono font-semibold tabular-nums",
-          size === "lg" ? "text-[26px] leading-none tracking-[-0.02em]" : size === "sm" ? "text-[15px] leading-none" : "text-[19px] leading-none tracking-[-0.01em]",
-          toneClass,
-        )}
-      >
-        {value}
-      </div>
-      {sub ? <div className="mt-1 text-[10.5px] leading-tight text-[var(--ink-3)]">{sub}</div> : null}
-    </div>
   )
 }
 
@@ -210,49 +157,6 @@ export function Meter({
   )
 }
 
-export function Sparkline({
-  data,
-  width = 96,
-  height = 26,
-  stroke = "var(--fin-release)",
-  fill = true,
-  className,
-}: {
-  data: number[]
-  width?: number
-  height?: number
-  stroke?: string
-  fill?: boolean
-  className?: string
-}) {
-  if (!data.length) return null
-  const min = Math.min(...data)
-  const max = Math.max(...data)
-  const span = max - min || 1
-  const step = width / Math.max(1, data.length - 1)
-  const pts = data.map((v, i) => [i * step, height - 2 - ((v - min) / span) * (height - 4)] as const)
-  const d = pts.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ")
-  const area = `${d} L${width} ${height} L0 ${height} Z`
-  const id = `spark-${stroke.replace(/[^a-z0-9]/gi, "")}`
-  return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className={className} aria-hidden="true">
-      {fill ? (
-        <>
-          <defs>
-            <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={stroke} stopOpacity="0.28" />
-              <stop offset="100%" stopColor={stroke} stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <path d={area} fill={`url(#${id})`} />
-        </>
-      ) : null}
-      <path d={d} fill="none" stroke={stroke} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx={pts[pts.length - 1][0]} cy={pts[pts.length - 1][1]} r="2" fill={stroke} />
-    </svg>
-  )
-}
-
 /** Horizontal tick strip used for distribution readouts (no chart junk). */
 export function Distribution({
   rows,
@@ -280,17 +184,6 @@ export function Distribution({
           ) : null}
         </div>
       ))}
-    </div>
-  )
-}
-
-export function KeyValue({ k, v, tone }: { k: React.ReactNode; v: React.ReactNode; tone?: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 py-[3px]">
-      <span className="min-w-0 truncate text-[10.5px] text-[var(--ink-3)]">{k}</span>
-      <span className="shrink-0 font-mono text-[10.5px] font-medium text-[var(--ink-2)] tabular-nums" style={tone ? { color: tone } : undefined}>
-        {v}
-      </span>
     </div>
   )
 }
