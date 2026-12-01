@@ -604,7 +604,9 @@ export function DirectivesPanel() {
 
         <div className="mt-2 flex items-center justify-between border-t border-[var(--line)] pt-1.5">
           <Micro>Issued by · and who is carrying it</Micro>
-          <span className="font-mono text-[9px] text-[var(--ink-3)]">27 directives</span>
+          <span className="font-mono text-[9px] text-[var(--ink-3)]">
+            {ds.meetingMinutes.length} chaired reviews on record
+          </span>
         </div>
         <div className="mt-1 grid grid-cols-2 gap-x-3">
           <div className="flex flex-col gap-y-[2px]">
@@ -796,21 +798,32 @@ export function PolicyPanel() {
 /* ============================ 9. OUTCOMES ============================ */
 
 export function OutcomesPanel() {
-  const cards = [
-    { id: "exports", title: "IT & ITeS exports", value: "US$3.4bn", delta: 18, deltaLabel: "+18%", tone: "var(--fin-release)", note: "8 priority markets · 25 engagements" },
-    { id: "training", title: "People trained", value: "182,400", delta: 28, deltaLabel: "+28%", tone: "var(--positive)", note: "124 districts · 41% women · 35.6k AI" },
-    { id: "fiber", title: "Fiber laid", value: "12,450 km", delta: 40, deltaLabel: "+40%", tone: "var(--fin-alloc)", note: "6,800 backbone + 5,650 access" },
-    { id: "coverage", title: "Connectivity coverage", value: "68%", delta: 6, deltaLabel: "+6pp", tone: "var(--decision)", note: "126 of 136 districts mapped" },
-    { id: "jobs", title: "Jobs & livelihoods", value: "46,800", delta: 32, deltaLabel: "+32%", tone: "var(--policy)", note: "18.6k formal · 21.4k freelance" },
-  ]
+  const accents: Record<string, string> = {
+    exports: "var(--fin-release)",
+    jobs: "var(--policy)",
+    training: "var(--positive)",
+    fiber: "var(--fin-alloc)",
+    coverage: "var(--decision)",
+  }
+  const parseGrowth = (change: string) => Number(change.replace(/[+%]/g, "").replace(" pp", "")) || 0
+  const cards = ds.impacts.map((i) => ({
+    id: i.id,
+    title: i.title,
+    value: i.value,
+    delta: parseGrowth(i.change),
+    deltaLabel: i.change,
+    tone: accents[i.id] ?? "var(--ink-2)",
+    note: i.breakdown.slice(1, 3).map((b) => `${b.value} ${b.label.toLowerCase()}`).join(" · "),
+  }))
+
   return (
     <Panel className="h-full">
       <PanelHead
         title="Outcomes delivered"
-        sub="Growth against prior-year baseline · FY 2026-27"
+        sub="Growth against the prior-year baseline · FY 2026-27"
         right={<Sparkles className="size-3 text-[var(--policy)]" />}
       />
-      <div className="flex flex-1 flex-col divide-y divide-[var(--line)]">
+      <div className="flex flex-col divide-y divide-[var(--line)]">
         {cards.map((c) => (
           <div key={c.id} className="flex items-center gap-2.5 px-3 py-[5px]">
             <div className="w-[112px] shrink-0">
@@ -829,22 +842,21 @@ export function OutcomesPanel() {
           </div>
         ))}
       </div>
+
       <div className="border-t border-[var(--line)] px-2.5 py-1.5">
         <div className="flex items-center justify-between">
           <Micro>Contributing programmes</Micro>
-          <span className="font-mono text-[8.5px] text-[var(--ink-3)]">7 of 7 reporting</span>
+          <span className="font-mono text-[8.5px] text-[var(--ink-3)]">{ds.trainings.length} of {ds.trainings.length} reporting</span>
         </div>
         <table className="mt-1 w-full">
           <tbody>
             {ds.trainings.map((t) => (
               <tr key={t.id} className="border-t border-[var(--line)]/60 first:border-0">
-                <td className="max-w-0 truncate py-[2px] text-[9.5px] text-[var(--ink-2)]" title={t.programme}>
+                <td className="max-w-0 truncate py-[2px] text-[9.5px] text-[var(--ink-2)]" title={`${t.description} — ${t.outcome}`}>
                   {t.programme}
                 </td>
                 <td className="w-[54px] shrink-0 truncate px-1 py-[2px] text-right font-mono text-[8.5px] text-[var(--ink-3)]">{t.owner}</td>
-                <td className="w-[92px] shrink-0 py-[2px] text-right font-mono text-[9px] text-[var(--ink-2)]" >
-                  {t.output}
-                </td>
+                <td className="w-[92px] shrink-0 py-[2px] text-right font-mono text-[9px] text-[var(--ink-2)]">{t.output}</td>
                 <td className="w-[74px] shrink-0 py-[2px] pr-1 text-right">
                   <span
                     className={cn(
@@ -900,19 +912,47 @@ export function ExternalPanel() {
           <Micro>Needs a ministerial call</Micro>
           <span className="font-mono text-[9px] font-semibold text-[var(--external)]">{att.length}</span>
         </div>
-        <ul className="mt-1 flex-1 divide-y divide-[var(--line)]">
-          {att.map((e) => (
-            <li key={e.id} className="py-[5px]">
-              <div className="flex items-center gap-1.5">
-                <span className="truncate text-[10.5px] font-medium text-[var(--ink)]">{clean(e.name)}</span>
-                <Tag color="external" className="h-[13px] px-1 text-[8px]">{e.localIntl === "International" ? "INTL" : "LOCAL"}</Tag>
-                {e.status !== "Active" ? <RiskBadge level={3}>{e.status}</RiskBadge> : null}
-                <span className="ml-auto shrink-0 font-mono text-[8.5px] text-[var(--ink-3)]">{shortDate(e.nextFollowUp)}</span>
-              </div>
-              <p className="mt-[1px] line-clamp-1 text-[9px] leading-tight text-[var(--ink-3)]">{e.ministerAttentionReason}</p>
-            </li>
-          ))}
+        <ul className="mt-1 divide-y divide-[var(--line)]">
+          {att.map((e) => {
+            const late = overdueDays(e.nextFollowUp)
+            return (
+              <li key={e.id} className="py-[4px]">
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate text-[10px] font-medium text-[var(--ink)]">{clean(e.name)}</span>
+                  <Tag color="external" className="h-[13px] px-1 text-[8px]">{e.localIntl === "International" ? "INTL" : "LOCAL"}</Tag>
+                  {e.status !== "Active" ? <RiskBadge level={3}>{e.status}</RiskBadge> : null}
+                  <span className="ml-auto shrink-0 font-mono text-[8.5px] text-[var(--ink-3)]">{shortDate(e.nextFollowUp)}</span>
+                  <span
+                    className="w-[22px] shrink-0 text-right font-mono text-[8.5px] font-semibold tabular-nums"
+                    style={{ color: late > 0 ? "var(--risk-3)" : "var(--positive)" }}
+                    title={`follow-up ${late > 0 ? `${late} days overdue` : "ahead"}`}
+                  >
+                    {late > 0 ? `${late}d` : "ok"}
+                  </span>
+                </div>
+                <p className="line-clamp-1 text-[8.5px] leading-tight text-[var(--ink-3)]">{e.ministerAttentionReason}</p>
+              </li>
+            )
+          })}
         </ul>
+
+        <div className="mt-1.5 flex items-center justify-between border-t border-[var(--line)] pt-1.5">
+          <Micro>Decision owner</Micro>
+          <span className="font-mono text-[8.5px] text-[var(--ink-3)]">leads</span>
+        </div>
+        <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-[2px]">
+          {[...att.reduce((m, e) => m.set(e.identifiedBy, (m.get(e.identifiedBy) ?? 0) + 1), new Map<string, number>())]
+            .sort((a, b) => b[1] - a[1])
+            .map(([who, n]) => (
+              <div key={who} className="flex items-center gap-1.5">
+                <span className="min-w-0 flex-1 truncate text-[9px] text-[var(--ink-2)]" title={who}>{clean(who)}</span>
+                <div className="h-[4px] w-[32px] shrink-0 overflow-hidden rounded-[1px] bg-[var(--surface-2)]">
+                  <div className="h-full rounded-[1px] bg-[var(--decision)]" style={{ width: `${(n / 20) * 100}%` }} />
+                </div>
+                <span className="w-[8px] shrink-0 text-right font-mono text-[9px] text-[var(--ink-2)] tabular-nums">{n}</span>
+              </div>
+            ))}
+        </div>
         <div className="mt-2 flex items-center justify-between border-t border-[var(--line)] pt-1.5">
           <Micro>By sector</Micro>
           <span className="font-mono text-[9px] text-[var(--ink-3)]">14 leads</span>
